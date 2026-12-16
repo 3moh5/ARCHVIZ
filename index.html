@@ -405,7 +405,7 @@ addEventListener('keydown',e=>{if(!/INPUT|SELECT/.test(e.target.tagName))keys[e.
 new ResizeObserver(()=>{if(rsBusy)return;const w=view.clientWidth,h=view.clientHeight;R.setSize(w,h);composer&&composer.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix()}).observe(view);
 var OV=null,_gp=null,_gt=null;
 function ovCalc(){const bb=new THREE.Box3();meshes().forEach(o=>{if(o.visible&&!o.userData.gone)bb.expandByObject(o)});if(typeof addonGroup!=='undefined'&&addonGroup.visible&&addonGroup.children.length)bb.expandByObject(addonGroup);if(bb.isEmpty()){OV=null;return null}
-const c=bb.getCenter(V()),rad=Math.max(bb.getSize(V()).length()/2,3),vf=C.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*Math.max(.3,C.aspect||1)),fitFov=(C.aspect<1?vf:Math.min(vf,hf)),d=rad/Math.sin(fitFov/2)*1.1,el=.5;
+const c=bb.getCenter(V()),rad=Math.max(bb.getSize(V()).length()/2,3),vf=C.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*Math.max(.3,C.aspect||1)),d=rad/Math.sin(Math.min(vf,hf)/2)*1.1,el=.5;
 C.far=Math.max(C.far,d*4);C.updateProjectionMatrix();OV={c,R:d*Math.cos(el),h:c.y+d*Math.sin(el)};return OV}
 const ovPos=(o,a)=>V(o.c.x+Math.sin(a)*o.R,o.h,o.c.z+Math.cos(a)*o.R);
 const camSolids=()=>meshes().filter(o=>o.visible&&!o.userData.gone&&!(o.userData.box&&(db[o.userData.box]||{}).src===undefined)&&!(o.material&&!Array.isArray(o.material)&&o.material.transparent&&o.material.opacity<.6));
@@ -1352,7 +1352,7 @@ $('#g_on').onchange=e=>{applyEnv({...ENV,on:e.target.checked});saveEnv()};$('#g_
 var REMOTE={},LIB=(()=>{try{return JSON.parse(localStorage.getItem('av:lib'))||[]}catch(e){return[]}})();const GLBS={};
 const atName=a=>a.type=='glb'?((LIB.find(x=>x.id==a.asset)||{}).name||'مجسم'):AT[a.type][0];
 function getGlb(id){return GLBS[id]||(GLBS[id]=(async()=>{let buf;if(REMOTE[id]){const t=await (await fetch('/_blob/'+encodeURIComponent(REMOTE[id]))).text();buf=Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer}else{const s=await imgs('asset:'+id);if(!s||!s.data)return null;buf=s.data}
-window.createImageBitmap=undefined;const gl=await new Promise((ok,no)=>new THREE.GLTFLoader().parse(buf.slice(0),'',ok,no)),sc=gl.scene,b=new THREE.Box3().setFromObject(sc),sz=b.getSize(V()),c=b.getCenter(V()),k=5/Math.max(sz.x,sz.y,sz.z,.001),w=new THREE.Group();sc.scale.setScalar(k);sc.position.set(-c.x*k,-b.min.y*k,-c.z*k);w.add(sc);w.userData.clips=gl.animations||[];return w})())}
+window.createImageBitmap=undefined;const gl=await new Promise((ok,no)=>new THREE.GLTFLoader().parse(buf.slice(0),'',ok,no)),sc=gl.scene,b=new THREE.Box3().setFromObject(sc),c=b.getCenter(V()),w=new THREE.Group();/* Preserve GLB/glTF source dimensions (meters); do not normalize every asset to an arbitrary 5-unit size. Center it horizontally and place its base at ground level. */sc.position.set(-c.x,-b.min.y,-c.z);w.add(sc);w.userData.clips=gl.animations||[];return w})())}
 function glbHolder(a){
  const g=new THREE.Group(),ph=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.5,1.5),new THREE.MeshStandardMaterial({color:0x8899aa,transparent:true,opacity:.35}));
  ph.position.y=.75;g.add(ph);
@@ -1687,20 +1687,7 @@ async function viewMode(){kioskOn=true;viewOnly=true;document.body.classList.add
 const tell=m=>{const c=$('#card');c.hidden=false;c.textContent=m};try{const shareId=new URLSearchParams(location.search).get('view');let v;if(shareId){const response=await fetch('/api/share/'+encodeURIComponent(shareId));if(!response.ok)throw new Error('الرابط غير موجود أو تم إلغاؤه');v=await response.json()}else{const d=await cdbP,snap=d&&await d.doc('public/view').get();if(!snap||!snap.exists){model.clear();labels.clear();tell('العرض غير متاح بعد');return}v=snap.data()}$('#card').hidden=true;
 imgs=async k=>((v.photos||{})[k.split(':').pop()]||[]).map(id=>'/_blob/'+encodeURIComponent(id));
 load=()=>{const next={};for(const id in v.units)if(valid(v.units[id]))next[id]={...v.units[id]};for(const id in (v.clones||{}))if(valid(v.clones[id]))next[id]={...v.clones[id]};rebuild(next);setPlaces(v.places||[]);applyTheme(v.theme);applyBrand(v.brand);applyViews(v.views);applyCam(v.cam);applyCamSet(v.camset);if(v.hud)hudSet(v.hud,false);REMOTE=v.glbs||{};setAddons(v.addons||[]);applyEnv(v.env);tourCfg=sanTour(v.tourCfg);viewSky(v.sky);meshes().forEach((o,i)=>{if(!o.userData.box&&(v.gone||[]).includes(i)){o.userData.gone=true;o.visible=false}});tree()};
-const showScene=async()=>{model.clear();key='av:public';if(v.file){const text=await (await fetch('/_blob/'+encodeURIComponent(v.file.id))).text(),data=Uint8Array.from(atob(text),ch=>ch.charCodeAt(0)).buffer;openModel({name:v.file.name,arrayBuffer:async()=>data},false)}else{if(v.empty)box('الأرض','Stone',40,.2,30,0,-.1,0);else SAMPLE.forEach(o=>{o.visible=true;model.add(o)});load()}};await showScene();
-/* Mobile presentation: fit using the vertical field of view, not the narrow
-   portrait horizontal field of view. This keeps the model visually comparable
-   to desktop without scaling or changing the model geometry. */
-if(matchMedia('(max-width:700px)').matches){
-  const mobileFit=ovCalc();
-  if(mobileFit){
-    orbit.target.copy(mobileFit.c);
-    C.position.copy(ovPos(mobileFit,.7));
-    C.lookAt(mobileFit.c);
-    orbit.update();
-  }
-}
-let last=JSON.stringify(v);
+const showScene=async()=>{model.clear();key='av:public';if(v.file){const text=await (await fetch('/_blob/'+encodeURIComponent(v.file.id))).text(),data=Uint8Array.from(atob(text),ch=>ch.charCodeAt(0)).buffer;openModel({name:v.file.name,arrayBuffer:async()=>data},false)}else{if(v.empty)box('الأرض','Stone',40,.2,30,0,-.1,0);else SAMPLE.forEach(o=>{o.visible=true;model.add(o)});load()}};await showScene();let last=JSON.stringify(v);
 const badge=document.createElement('div');badge.style.cssText='position:fixed;bottom:12px;left:12px;z-index:5;padding:5px 10px;border-radius:10px;background:#10141fcc;color:#fff';document.body.append(badge);
 const stamp=()=>badge.textContent='متصل - آخر تحقق '+new Date().toLocaleTimeString('ar-IQ');stamp();
 const apply=async n=>{if(!n)return;stamp();const j=JSON.stringify(n);if(j==last)return;const same=(n.file&&n.file.id)==(v.file&&v.file.id)&&n.empty==v.empty,id=sel&&sel.userData.i;v=n;last=j;try{if(same){load();const o=meshes().find(m=>m.userData.i===id);if(o)select(o)}else{select(null);await showScene()}}catch(e){tell('تعذر تحديث العرض، حدّث الصفحة')}};const lost=()=>badge.textContent='انقطع الاتصال، جارٍ المحاولة…';if(shareId){setInterval(()=>fetch('/api/share/'+encodeURIComponent(shareId)).then(r=>r.ok?r.json():Promise.reject()).then(apply).catch(lost),10000)}else{const d=await cdbP;d.doc('public/view').onSnapshot(s=>apply(s.exists?s.data():null),lost);setInterval(()=>d.doc('public/view').get().then(s=>apply(s.exists?s.data():null)).catch(lost),10000)}}catch(e){model.clear();labels.clear();tell('تعذر تحميل العرض')}}
