@@ -1,4 +1,3 @@
-
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
@@ -138,8 +137,15 @@ async function handler(req,res) {
     }
   }
 
-  if (req.method==='GET' && url.pathname.startsWith('/_blob/')) {
-    const id=decodeURIComponent(url.pathname.slice(7));
+  // GET لاسترجاع الملف وHEAD للتحقق من وجوده دون تنزيل محتواه.
+  if ((req.method==='GET' || req.method==='HEAD') && url.pathname.startsWith('/_blob/')) {
+    let id;
+    try {
+      id=decodeURIComponent(url.pathname.slice(7));
+    } catch {
+      return send(res,400,'Invalid blob id','text/plain; charset=utf-8');
+    }
+
     const file=blobFile(id);
 
     if (!file || !fs.existsSync(file)) {
@@ -147,7 +153,7 @@ async function handler(req,res) {
     }
 
     try {
-      const b=fs.readFileSync(file);
+      const stat=fs.statSync(file);
       let type='application/octet-stream';
       const meta=path.join(BLOBS,id+'.json');
 
@@ -155,6 +161,17 @@ async function handler(req,res) {
         type=JSON.parse(fs.readFileSync(meta,'utf8')).type||type;
       }
 
+      if (req.method==='HEAD') {
+        res.writeHead(200,{
+          'Content-Type':type,
+          'Content-Length':stat.size,
+          'Cache-Control':'no-store',
+          'X-Content-Type-Options':'nosniff'
+        });
+        return res.end();
+      }
+
+      const b=fs.readFileSync(file);
       return send(res,200,b,type);
 
     } catch {
@@ -167,7 +184,13 @@ async function handler(req,res) {
   }
 
   if (url.pathname.startsWith('/api/share/')) {
-    const id=decodeURIComponent(url.pathname.slice('/api/share/'.length));
+    let id;
+    try {
+      id=decodeURIComponent(url.pathname.slice('/api/share/'.length));
+    } catch {
+      return send(res,400,{error:'invalid share id'});
+    }
+
     const file=shareFile(id);
 
     if (!file) {
@@ -217,7 +240,12 @@ async function handler(req,res) {
     return send(res,405,{error:'method not allowed'});
   }
 
-  let pathname=decodeURIComponent(url.pathname);
+  let pathname;
+  try {
+    pathname=decodeURIComponent(url.pathname);
+  } catch {
+    return send(res,400,'Bad path','text/plain; charset=utf-8');
+  }
 
   if (pathname==='/' || pathname==='/index.html') {
     pathname='/index.html';
